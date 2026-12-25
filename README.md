@@ -2,7 +2,7 @@
 
 Turn forgotten screenshots into actions.
 
-**Live demo:** 
+**Live demo:**  https://unbury-app.netlify.app/
 
 ## The problem
 

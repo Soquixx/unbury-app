@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import type { Category, ScreenshotCard } from '../types';
 import { CATEGORIES } from '../lib/actions';
+import { containsSensitiveAuth } from '../lib/rules';
 
 interface CardEditorProps {
   card: ScreenshotCard;
@@ -18,6 +19,7 @@ export function CardEditor({ card, onSave, onClose }: CardEditorProps) {
   const [location, setLocation] = useState(card.location);
   const [notes, setNotes] = useState(card.notes);
   const [showRaw, setShowRaw] = useState(false);
+  const [blockedWarning, setBlockedWarning] = useState('');
 
   useEffect(() => {
     setCategory(card.category);
@@ -28,10 +30,19 @@ export function CardEditor({ card, onSave, onClose }: CardEditorProps) {
     setLocation(card.location);
     setNotes(card.notes);
     setShowRaw(false);
+    setBlockedWarning('');
   }, [card]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    const combined = [title, code, notes].join('\n');
+    if (containsSensitiveAuth(combined)) {
+      setBlockedWarning(
+        'Cards containing OTPs or passwords cannot be saved. Remove the sensitive text first.'
+      );
+      return;
+    }
+    setBlockedWarning('');
     onSave({
       ...card,
       category,
@@ -114,13 +125,13 @@ export function CardEditor({ card, onSave, onClose }: CardEditorProps) {
 
             <label className="block">
               <span className="mb-1.5 block font-mono text-xs font-medium text-graphite">
-                Code
+                Coupon or promo code
               </span>
               <input
                 type="text"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                placeholder="e.g. SAVE20 or confirmation #"
+                placeholder="e.g. SAVE200 or WELCOME15"
                 className="min-h-[44px] w-full border border-ink bg-paper px-3 py-2 font-mono text-sm text-ink placeholder:font-sans placeholder:text-graphite/60"
               />
             </label>
@@ -195,6 +206,15 @@ export function CardEditor({ card, onSave, onClose }: CardEditorProps) {
               </div>
             )}
           </div>
+
+          {blockedWarning && (
+            <p
+              role="alert"
+              className="mt-4 border border-stamp bg-paper px-3 py-2 font-mono text-xs text-stamp"
+            >
+              {blockedWarning}
+            </p>
+          )}
 
           <div className="mt-6 flex items-center justify-end gap-2.5 border-t border-ink/15 pt-4 pb-safe">
             <button

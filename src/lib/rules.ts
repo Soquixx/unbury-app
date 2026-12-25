@@ -125,8 +125,17 @@ const STOP_CODE_WORDS = new Set([
 const COUPON_KEYWORDS_RE =
   /\b(coupon|promo|promotional|voucher|discount|offer\s+code|use\s+code|apply\s+code|copy\s+code|redeem|cashback|%\s*off|flat\s*(?:₹|rs\.?|inr|\d)|(?:₹|rs\.?|inr)\s*\d+\s*off|first\s+order|checkout|free\s+delivery|gift\s*card|referral\s+code|invite\s+code)\b/i;
 
-const OTP_KEYWORDS_RE =
-  /\b(otp|one[\s-]*time\s*password|verification\s*code|verify|2fa|auth(?:entication)?\s*code|security\s*code|login\s*code|passcode|wi-?fi\s*(?:password|pass|key)|booking\s*(?:id|code|ref)|pnr|confirmation\s*(?:code|no\.?|number|#)|order\s*(?:id|no\.?|#))\b/i;
+const SENSITIVE_AUTH_RE =
+  /\b(otp|one[\s-]*time\s*(?:password|passcode|code|pin)|verification\s*code|security\s*code|auth(?:entication)?\s*code|login\s*code|2fa|two[\s-]*factor|mfa|totp|recovery\s*code|backup\s*codes?|passwords?|passcodes?|pwd\b|wi-?fi\s*(?:password|pass|pwd|key|secret|login)|(?:network|wpa2?|wpa3|hotspot|router)\s*(?:password|key)|enter\s+(?:the\s+)?(?:pin|code)\s+to\s+(?:verify|sign\s*in|log\s*in)|do\s+not\s+share\s+(?:this\s+)?(?:code|otp|pin|password))/i;
+
+/**
+ * Returns true if text appears to contain an OTP, verification code,
+ * Wi-Fi password, or any password/passcode. Unbury never saves these.
+ */
+export function containsSensitiveAuth(text: string): boolean {
+  if (!text) return false;
+  return SENSITIVE_AUTH_RE.test(text);
+}
 
 const DEADLINE_KEYWORDS_RE =
   /\b(deadline|due\s*(?:date|by|on)?|expires?(?:\s+on)?|expiry|expiration|last\s+date|last\s+day|valid\s+(?:till|until|thru|through)|offer\s+ends|ends\s+(?:on|today|tonight)|submit\s+by|pay\s+by|rsvp\s+by|apply\s+by|return\s+by|renew(?:al)?\s*(?:date|by|on)?|bill\s+due|payment\s+due|overdue|final\s+notice|invoice\s+due)\b/i;
@@ -383,8 +392,8 @@ function extractIndianPinCodes(text: string): {
     const windowBefore = text.slice(Math.max(0, idx - 32), idx);
     const windowAfter = text.slice(idx + raw.length, idx + raw.length + 20);
 
-    // If explicitly tagged as OTP / verification code, do NOT treat as postal PIN
-    if (/\b(otp|verify|verification|code|2fa|auth|login|security|passcode)\b/i.test(windowBefore)) {
+    // If preceded by explicit coupon/promo cue, do NOT treat as postal PIN
+    if (/\b(coupon|promo|voucher|discount|code)\b/i.test(windowBefore)) {
       continue;
     }
 
@@ -405,7 +414,7 @@ function extractIndianPinCodes(text: string): {
 }
 
 /* -------------------------------------------------------------------------- */
-/*                        Coupon & Code Extraction                            */
+/*                      Coupon & Promo Code Extraction                        */
 /* -------------------------------------------------------------------------- */
 
 function isPlausibleCodeToken(token: string, postalPins: Set<string>): boolean {
@@ -418,24 +427,24 @@ function isPlausibleCodeToken(token: string, postalPins: Set<string>): boolean {
   if (/^\d{1,2}(?:AM|PM)$/i.test(cleaned)) return false; // time
   if (/^\d{1,2}(?:ST|ND|RD|TH)$/i.test(cleaned)) return false; // ordinal
   if (postalPins.has(cleaned.replace(/\s+/g, ''))) return false; // postal PIN
-  if (/^\d+$/.test(cleaned) && (cleaned.length < 4 || cleaned.length > 8)) return false;
+  if (/^\d+$/.test(cleaned)) return false; // pure numeric tokens are never promo codes
   if (!/^[A-Za-z0-9][A-Za-z0-9\-_]*$/.test(cleaned)) return false;
   return true;
 }
 
-function extractCode(
+/**
+ * Extracts coupon and promo codes only (never OTPs, passwords, or Wi-Fi keys).
+ */
+function extractCouponCode(
   text: string,
   lines: string[],
   postalPins: Set<string>
-): { code: string; kind: 'coupon' | 'otp' | '' } {
+): string {
   const hasCouponCue = COUPON_KEYWORDS_RE.test(text);
-  const hasOtpCue = OTP_KEYWORDS_RE.test(text);
 
-  // 1. Explicit labeled coupon / promo / voucher / offer code
+  // 1. Explicit labeled coupon / promo / voucher / offer / referral code
   const labeledCouponPatterns = [
-    /(?:coupon|promo|voucher|offer|discount|referral|invite|claim|apply|use)\s*(?:code)?\s*[:#\-]?\s*([A-Z0-9][A-Z0-9\-_]{3,19})/i,
-    /\bcode\s*[:=]\s*([A-Z0-9][A-Z0-9\-_]{3,19})/i,
-    /\b([A-Z0-9]{4}-[A-Z0-9]{4}(?:-[A-Z0-9]{4})?)\b/,
+    /(?:coupon|promo|promotional|voucher|offer|discount|referral|invite|apply|use)\s*(?:code)?\s*[:#\-]?\s*([A-Z0-9][A-Z0-9\-_]{3,19})/i,
   ];
 
   for (const pattern of labeledCouponPatterns) {
@@ -445,64 +454,50 @@ function extractCode(
       const hasDigitOrUpper =
         /[0-9]/.test(candidate) || candidate === candidate.toUpperCase();
       if (hasDigitOrUpper) {
-        return { code: candidate, kind: 'coupon' };
+        return candidate;
       }
     }
   }
 
-  // 2. Explicit labeled OTP / Wi-Fi / booking / PNR / confirmation code
-  const labeledOtpPatterns = [
-    /(?:otp|verification\s*code|auth\s*code|security\s*code|passcode|wi-?fi\s*(?:password|pass|key)|pnr|confirmation\s*(?:code|no\.?|number|#)|booking\s*(?:id|code|ref)|order\s*(?:id|no\.?|#))\s*[:#\-]?\s*([A-Za-z0-9\-_]{4,18})/i,
-  ];
-  for (const pattern of labeledOtpPatterns) {
-    const match = text.match(pattern);
-    if (match?.[1] && isPlausibleCodeToken(match[1], postalPins)) {
-      return { code: match[1].trim(), kind: 'otp' };
-    }
-  }
-
-  // 3. Numeric 4-8 digit OTP ONLY when strong OTP cue exists and it's not a postal PIN
-  if (/\b(otp|one[\s-]*time|verification|verify|2fa|auth|login\s+code|security\s+code)\b/i.test(text)) {
-    const nums = text.matchAll(/\b(\d{4,8})\b/g);
-    for (const m of nums) {
-      const digits = m[1];
-      if (!/^(19|20)\d{2}$/.test(digits) && !postalPins.has(digits)) {
-        return { code: digits, kind: 'otp' };
-      }
-    }
-  }
-
-  // 4. Standalone alphanumeric coupon line (e.g. "FIRST50", "FLAT200", "SAVE-20", "FREEDEL")
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (/^[A-Z0-9]{2,12}(?:-[A-Z0-9]{2,8})?$/.test(trimmed)) {
-      if (!isPlausibleCodeToken(trimmed, postalPins)) continue;
-      const hasAlphaAndDigit = /[A-Z]/.test(trimmed) && /[0-9]/.test(trimmed);
-      if (hasAlphaAndDigit && trimmed.length >= 5) {
-        return { code: trimmed, kind: hasCouponCue ? 'coupon' : 'otp' };
-      }
-      if (hasCouponCue && /^[A-Z]{5,14}$/.test(trimmed)) {
-        return { code: trimmed, kind: 'coupon' };
-      }
-    }
-  }
-
-  // 5. All-caps alphanumeric coupon token embedded in text when coupon cues exist
+  // 2. "code: SAVE20" or hyphenated promo code ONLY when coupon/promo context is present
   if (hasCouponCue) {
+    const genericMatch = text.match(/\bcode\s*[:=]\s*([A-Z0-9][A-Z0-9\-_]{3,19})/i);
+    if (genericMatch?.[1] && isPlausibleCodeToken(genericMatch[1], postalPins)) {
+      return genericMatch[1].trim();
+    }
+
+    const dashedMatch = text.match(/\b([A-Z0-9]{4}-[A-Z0-9]{4}(?:-[A-Z0-9]{4})?)\b/);
+    if (dashedMatch?.[1] && isPlausibleCodeToken(dashedMatch[1], postalPins)) {
+      return dashedMatch[1].trim();
+    }
+  }
+
+  // 3. Standalone alphanumeric coupon line (e.g. "FIRST50", "FLAT200", "SAVE-20", "FREEDEL")
+  if (hasCouponCue) {
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (/^[A-Z0-9]{2,12}(?:-[A-Z0-9]{2,8})?$/.test(trimmed)) {
+        if (!isPlausibleCodeToken(trimmed, postalPins)) continue;
+        const hasAlphaAndDigit = /[A-Z]/.test(trimmed) && /[0-9]/.test(trimmed);
+        if (hasAlphaAndDigit && trimmed.length >= 5) {
+          return trimmed;
+        }
+        if (/^[A-Z]{5,14}$/.test(trimmed)) {
+          return trimmed;
+        }
+      }
+    }
+
+    // 4. All-caps alphanumeric coupon token embedded in text when coupon cues exist
     const tokens = text.matchAll(/\b([A-Z]{3,12}[0-9]{1,5}|[A-Z0-9]{2,8}-[A-Z0-9]{2,8})\b/g);
     for (const m of tokens) {
       if (isPlausibleCodeToken(m[1], postalPins)) {
-        return { code: m[1], kind: 'coupon' };
+        return m[1];
       }
     }
   }
 
-  // Fallback check if OTP cue alone without explicit match
-  if (hasOtpCue) {
-    return { code: '', kind: 'otp' };
-  }
-
-  return { code: '', kind: '' };
+  return '';
 }
 
 /* -------------------------------------------------------------------------- */
@@ -612,7 +607,7 @@ export function classifyByRules(rawText: string, fileName: string): RuleExtracti
   const { postalPins, labeledPostalPin } = extractIndianPinCodes(fullText);
   const dateISO = extractDateISO(fullText);
   const time = extractTime(fullText);
-  const { code, kind: codeKind } = extractCode(fullText, lines, postalPins);
+  const code = extractCouponCode(fullText, lines, postalPins);
   const location = extractLocation(lines, labeledPostalPin);
 
   const hasCouponCue = COUPON_KEYWORDS_RE.test(fullText);
@@ -626,10 +621,11 @@ export function classifyByRules(rawText: string, fileName: string): RuleExtracti
   const hasStrictDeadlineWord =
     /\b(deadline|overdue|final\s+notice|bill\s+due|payment\s+due|invoice\s+due)\b/i.test(fullText);
 
-  // Conservative rule scoring — if unsure, fall back to "Check this".
+  // Conservative rule scoring — Code is strictly for coupon and promo codes.
+  // If unsure, fall back to "Check this".
   let category: Category = 'Check this';
 
-  if (code && (codeKind === 'coupon' || codeKind === 'otp' || hasCouponCue)) {
+  if (code) {
     category = 'Code';
   } else if (hasDeadlineCue && dateISO) {
     category = 'Deadline';

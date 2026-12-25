@@ -1,6 +1,6 @@
 import { createWorker, type LoggerMessage, type Worker } from 'tesseract.js';
 import type { OcrProgress, ScreenshotCard } from '../types';
-import { classifyByRules, deterministicTilt } from './rules';
+import { classifyByRules, containsSensitiveAuth, deterministicTilt } from './rules';
 
 export const MAX_BATCH = 20;
 const THUMB_MAX_DIM = 1100;
@@ -10,6 +10,7 @@ const OCR_MAX_DIM = 1800;
 export interface ProcessBatchResult {
   cards: ScreenshotCard[];
   unreadableFiles: string[];
+  skippedSensitiveFiles: string[];
 }
 
 /* -------------------------------------------------------------------------- */
@@ -206,7 +207,7 @@ export async function processScreenshots(
 ): Promise<ProcessBatchResult> {
   const batch = imageFiles.slice(0, MAX_BATCH);
   if (batch.length === 0) {
-    return { cards: [], unreadableFiles: [] };
+    return { cards: [], unreadableFiles: [], skippedSensitiveFiles: [] };
   }
 
   const sessionId = `session-${Date.now()}`;
@@ -257,6 +258,7 @@ export async function processScreenshots(
 
   const cards: ScreenshotCard[] = [];
   const unreadableFiles: string[] = [];
+  const skippedSensitiveFiles: string[] = [];
 
   try {
     for (let i = 0; i < batch.length; i++) {
@@ -281,7 +283,6 @@ export async function processScreenshots(
         continue;
       }
 
-      const thumbUrl = createLocalThumbnailFromImage(img);
       const ocrCanvas = preprocessCanvasForOcr(img);
       let rawText = '';
 
@@ -299,6 +300,13 @@ export async function processScreenshots(
         }
       }
 
+      // Privacy rule: never create or save cards containing OTPs or passwords
+      if (containsSensitiveAuth(rawText)) {
+        skippedSensitiveFiles.push(file.name);
+        continue;
+      }
+
+      const thumbUrl = createLocalThumbnailFromImage(img);
       const parsed = classifyByRules(rawText, file.name);
       const id = makeId(i);
 
@@ -333,5 +341,5 @@ export async function processScreenshots(
     activeLogger = null;
   }
 
-  return { cards, unreadableFiles };
+  return { cards, unreadableFiles, skippedSensitiveFiles };
 }

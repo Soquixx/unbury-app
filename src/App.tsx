@@ -112,9 +112,21 @@ export default function App() {
     setNotice(messages.join(' '));
 
     try {
-      const { cards: processed, unreadableFiles } = await processScreenshots(batch, (progress) => {
+      const {
+        cards: processed,
+        unreadableFiles,
+        skippedSensitiveFiles,
+      } = await processScreenshots(batch, (progress) => {
         setOcrProgress(progress);
       });
+
+      if (skippedSensitiveFiles.length > 0) {
+        messages.push(
+          `Skipped ${skippedSensitiveFiles.length} ${
+            skippedSensitiveFiles.length === 1 ? 'screenshot' : 'screenshots'
+          } containing an OTP or password (never saved).`
+        );
+      }
 
       if (unreadableFiles.length > 0) {
         messages.push(
@@ -127,7 +139,7 @@ export default function App() {
       if (processed.length > 0) {
         await saveCardsBatch(processed).catch(() => undefined);
         setCards((prev) => [...processed, ...prev]);
-      } else if (unreadableFiles.length > 0) {
+      } else if (unreadableFiles.length > 0 && skippedSensitiveFiles.length === 0) {
         messages.push('No readable screenshots were added.');
       }
 
@@ -213,8 +225,13 @@ export default function App() {
   }, [undoStack]);
 
   const handleSaveEdit = useCallback(async (updated: ScreenshotCard) => {
+    const saved = await saveCard(updated).catch(() => false);
+    if (!saved) {
+      setNotice('Cards containing OTPs or passwords are never saved.');
+      setCards((prev) => prev.filter((c) => c.id !== updated.id));
+      return;
+    }
     setCards((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
-    await saveCard(updated).catch(() => undefined);
   }, []);
 
   const handleToggleSavedStatus = useCallback(
@@ -450,7 +467,7 @@ export default function App() {
 
                 <div className="mt-4 divide-y divide-ink/15 border-y border-ink/20">
                   {[
-                    { pile: 'Code', detail: 'Copy coupon, Wi-Fi, or OTP code' },
+                    { pile: 'Code', detail: 'Copy coupon or promo code' },
                     { pile: 'Deadline', detail: 'Download an .ics reminder file' },
                     { pile: 'Event', detail: 'Save date, time, and venue to calendar' },
                     { pile: 'Place', detail: 'Open a Google Maps search' },

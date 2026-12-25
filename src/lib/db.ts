@@ -1,8 +1,14 @@
 import type { ScreenshotCard } from '../types';
+import { containsSensitiveAuth } from './rules';
 
 const DB_NAME = 'unbury_local_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'cards';
+
+export function cardContainsSensitiveAuth(card: ScreenshotCard): boolean {
+  const combined = [card.title, card.code, card.notes, card.rawText].join('\n');
+  return containsSensitiveAuth(combined);
+}
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -30,20 +36,44 @@ function openDb(): Promise<IDBDatabase> {
 export async function getAllCards(): Promise<ScreenshotCard[]> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readonly');
+    const tx = db.transaction(STORE_NAME, 'readwrite');
     const store = tx.objectStore(STORE_NAME);
     const req = store.getAll();
+    let safeCards: ScreenshotCard[] = [];
+
     req.onsuccess = () => {
-      const cards = (req.result as ScreenshotCard[]) || [];
-      cards.sort((a, b) => a.createdAt - b.createdAt);
-      resolve(cards);
+      const all = (req.result as ScreenshotCard[]) || [];
+      safeCards = [];
+      // Purge any legacy card containing OTPs or passwords on read
+      for (const card of all) {
+        if (cardContainsSensitiveAuth(card)) {
+          store.delete(card.id);
+        } else {
+          safeCards.push(card);
+        }
+      }
+      safeCards.sort((a, b) => a.createdAt - b.createdAt);
+    };
+
+    tx.oncomplete = () => {
+      db.close();
+      resolve(safeCards);
+    };
+    tx.onerror = () => {
+      db.close();
+      reject(tx.error ?? new Error('Failed to read saved cards.'));
     };
     req.onerror = () => reject(req.error ?? new Error('Failed to read saved cards.'));
-    tx.oncomplete = () => db.close();
   });
 }
 
-export async function saveCard(card: ScreenshotCard): Promise<void> {
+export async function saveCard(card: ScreenshotCard): Promise<boolean> {
+  // Never save cards containing OTPs or passwords
+  if (cardContainsSensitiveAuth(card)) {
+    await deleteCard(card.id).catch(() => undefined);
+    return false;
+  }
+
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -51,7 +81,7 @@ export async function saveCard(card: ScreenshotCard): Promise<void> {
     store.put(card);
     tx.oncomplete = () => {
       db.close();
-      resolve();
+      resolve(true);
     };
     tx.onerror = () => {
       db.close();
@@ -61,12 +91,14 @@ export async function saveCard(card: ScreenshotCard): Promise<void> {
 }
 
 export async function saveCardsBatch(cards: ScreenshotCard[]): Promise<void> {
-  if (cards.length === 0) return;
+  const safeCards = cards.filter((card) => !cardContainsSensitiveAuth(card));
+  if (safeCards.length === 0) return;
+
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
     const store = tx.objectStore(STORE_NAME);
-    for (const card of cards) {
+    for (const card of safeCards) {
       store.put(card);
     }
     tx.oncomplete = () => {

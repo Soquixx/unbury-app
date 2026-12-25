@@ -1,0 +1,6 @@
+{
+  "name": "Unbury",
+  "description": "Turn forgotten screenshots into actions right in your browser. Local OCR, rule-based sorting, swipe triage, IndexedDB storage, and shareable count-only recaps with zero uploads.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

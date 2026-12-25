@@ -1,0 +1,415 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-paper: #efeae0;
+  --color-paper-deep: #e4ddd0;
+  --color-cardstock: #faf7f2;
+  --color-kraft: #dfd3b8;
+  --color-ink: #141413;
+  --color-graphite: #55524a;
+  --color-rule: #cfc7b8;
+  --color-stamp: #e12f1d;
+  --color-stamp-dark: #b82213;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    overflow-x: hidden;
+  }
+
+  button,
+  a,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: 2px solid var(--color-stamp);
+    outline-offset: 2px;
+  }
+}
+
+/* Lightweight SVG paper grain tile (optimized for mid-range Android GPUs, zero gradients) */
+.paper-surface {
+  position: relative;
+  background-color: var(--color-paper);
+}
+
+.paper-surface::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+  opacity: 0.04;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+}
+
+.cutout-card {
+  background-color: var(--color-cardstock);
+  border: 1.5px solid var(--color-ink);
+  box-shadow: 4px 5px 0px rgba(20, 20, 19, 0.16);
+}
+
+.cutout-card-sm {
+  background-color: var(--color-cardstock);
+  border: 1.5px solid var(--color-ink);
+  box-shadow: 3px 4px 0px rgba(20, 20, 19, 0.14);
+}
+
+/* Flat solid matte masking tape strip (no gradients) */
+.tape-strip {
+  background-color: rgba(223, 211, 184, 0.9);
+  border: 1px solid rgba(20, 20, 19, 0.14);
+  clip-path: polygon(
+    0% 6%,
+    3% 0%,
+    97% 2%,
+    100% 10%,
+    98% 92%,
+    95% 100%,
+    4% 98%,
+    0% 88%
+  );
+}
+
+/* Torn bottom ticket edge for recap card */
+.ticket-edge {
+  border-bottom: 2px dashed var(--color-ink);
+}
+
+/* -------------------------------------------------------------------------- */
+/*                    Rubber Stamps (Compositor-Only)                         */
+/* -------------------------------------------------------------------------- */
+
+.rubber-stamp {
+  border-width: 3.5px;
+  border-style: solid;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  background-color: rgba(250, 247, 242, 0.92);
+  box-shadow: inset 0 0 0 1.5px currentColor;
+  padding: 0.35rem 1rem;
+}
+
+@keyframes stampSlam {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.95) rotate(var(--stamp-rot, -11deg));
+  }
+  55% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.93) rotate(var(--stamp-rot, -11deg));
+  }
+  78% {
+    opacity: 0.96;
+    transform: translate(-50%, -50%) scale(1.03) rotate(var(--stamp-rot, -11deg));
+  }
+  100% {
+    opacity: 0.96;
+    transform: translate(-50%, -50%) scale(1) rotate(var(--stamp-rot, -11deg));
+  }
+}
+
+.stamp-slam {
+  animation: stampSlam 210ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes stampSlamInline {
+  0% {
+    opacity: 0;
+    transform: scale(1.85) rotate(-8deg);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(0.92) rotate(-8deg);
+  }
+  80% {
+    opacity: 0.97;
+    transform: scale(1.03) rotate(-8deg);
+  }
+  100% {
+    opacity: 0.96;
+    transform: scale(1) rotate(-8deg);
+  }
+}
+
+.stamp-slam-inline {
+  animation: stampSlamInline 280ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                  Paper Tear Split Animation on DUMPED                      */
+/* -------------------------------------------------------------------------- */
+
+.tear-half-left {
+  clip-path: polygon(
+    0% 0%,
+    51% 0%,
+    48% 8%,
+    53% 16%,
+    47% 25%,
+    52% 33%,
+    46% 42%,
+    52% 51%,
+    47% 60%,
+    53% 69%,
+    46% 78%,
+    52% 87%,
+    48% 95%,
+    51% 100%,
+    0% 100%
+  );
+  animation: tearSplitLeft 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.tear-half-right {
+  clip-path: polygon(
+    51% 0%,
+    100% 0%,
+    100% 100%,
+    51% 100%,
+    48% 95%,
+    52% 87%,
+    46% 78%,
+    53% 69%,
+    47% 60%,
+    52% 51%,
+    46% 42%,
+    52% 33%,
+    47% 25%,
+    53% 16%,
+    48% 8%
+  );
+  animation: tearSplitRight 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes tearSplitLeft {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  28% {
+    opacity: 1;
+    transform: translate3d(-10px, 4px, 0) rotate(-3deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-110px, 115px, 0) rotate(-19deg);
+  }
+}
+
+@keyframes tearSplitRight {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  28% {
+    opacity: 1;
+    transform: translate3d(10px, 6px, 0) rotate(3deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(110px, 125px, 0) rotate(18deg);
+  }
+}
+
+@keyframes doneFlingRight {
+  0% {
+    opacity: 1;
+    transform: translate3d(var(--fling-x, 0px), var(--fling-y, 0px), 0)
+      rotate(var(--fling-rot, 0deg));
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(120%, -18px, 0) rotate(14deg);
+  }
+}
+
+.done-fling {
+  animation: doneFlingRight 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                  "Digging Up" Reading Screen Animations                    */
+/* -------------------------------------------------------------------------- */
+
+@keyframes digUpSheet {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, 34px, 0) rotate(var(--dig-start-rot, -6deg)) scale(0.92);
+  }
+  28% {
+    opacity: 1;
+    transform: translate3d(calc(-50% + var(--dig-x, 0px)), -18px, 0)
+      rotate(var(--dig-mid-rot, 3deg)) scale(1);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(calc(-50% + var(--dig-x, 0px)), -26px, 0)
+      rotate(var(--dig-end-rot, -2deg)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(-50% + var(--dig-out-x, 12px)), -52px, 0)
+      rotate(var(--dig-end-rot, 5deg)) scale(0.94);
+  }
+}
+
+.dig-sheet {
+  animation: digUpSheet 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.dig-sheet-delay-1 {
+  animation-delay: 0.72s;
+}
+
+.dig-sheet-delay-2 {
+  animation-delay: 1.44s;
+}
+
+@keyframes digWiggle {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0) rotate(-1.5deg);
+  }
+}
+
+.dig-wiggle {
+  animation: digWiggle 1.6s ease-in-out infinite;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                Buttons                                     */
+/* -------------------------------------------------------------------------- */
+
+.ink-button {
+  background-color: var(--color-ink);
+  color: var(--color-cardstock);
+  border: 1.5px solid var(--color-ink);
+  box-shadow: 3px 3px 0px rgba(20, 20, 19, 0.22);
+  transition: transform 130ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 130ms ease;
+}
+
+.ink-button:hover {
+  background-color: #292927;
+}
+
+.ink-button:active {
+  transform: translate3d(2px, 2px, 0);
+}
+
+.accent-button {
+  background-color: var(--color-stamp);
+  color: var(--color-cardstock);
+  border: 1.5px solid var(--color-ink);
+  box-shadow: 3px 3px 0px rgba(20, 20, 19, 0.28);
+  transition: transform 130ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 130ms ease;
+}
+
+.accent-button:hover {
+  background-color: var(--color-stamp-dark);
+}
+
+.accent-button:active {
+  transform: translate3d(2px, 2px, 0);
+}
+
+.paper-button {
+  background-color: var(--color-cardstock);
+  color: var(--color-ink);
+  border: 1.5px solid var(--color-ink);
+  box-shadow: 3px 3px 0px rgba(20, 20, 19, 0.16);
+  transition: transform 130ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 130ms ease;
+}
+
+.paper-button:hover {
+  background-color: var(--color-paper-deep);
+}
+
+.paper-button:active {
+  transform: translate3d(2px, 2px, 0);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* -------------------------------------------------------------------------- */
+/*                       Reduced Motion Accessibility                         */
+/* -------------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .stamp-slam {
+    animation: none !important;
+    opacity: 0.96;
+    transform: translate(-50%, -50%) scale(1) rotate(var(--stamp-rot, -11deg));
+  }
+
+  .stamp-slam-inline {
+    animation: none !important;
+    opacity: 0.96;
+    transform: scale(1) rotate(-8deg);
+  }
+
+  .tear-half-left,
+  .tear-half-right {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+
+  .done-fling {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+
+  .dig-sheet {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: translate3d(calc(-50% + var(--dig-x, 0px)), -16px, 0)
+      rotate(var(--dig-mid-rot, 2deg)) !important;
+  }
+
+  .dig-wiggle {
+    animation: none !important;
+  }
+
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
